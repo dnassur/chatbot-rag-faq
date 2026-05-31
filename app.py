@@ -82,7 +82,10 @@ def gerar_resposta(pergunta, trechos_encontrados, tokenizer, modelo_geracao):
     )
 
     prompt = f"""
-Responda em portugues usando apenas as informacoes do contexto.
+Responda em portugues de forma clara e completa.
+Use apenas as informacoes do contexto.
+Escreva de 3 a 5 frases.
+Quando houver mais de uma opcao, cite as principais sugestoes.
 Se a resposta nao estiver no contexto, diga que nao encontrou essa informacao.
 
 Contexto:
@@ -93,9 +96,30 @@ Resposta:
 """
 
     entrada = tokenizer(prompt, return_tensors="pt", truncation=True, max_length=512)
-    saida = modelo_geracao.generate(**entrada, max_new_tokens=150)
+    saida = modelo_geracao.generate(
+        **entrada,
+        max_new_tokens=250,
+        num_beams=4,
+        length_penalty=1.5,
+        early_stopping=True,
+    )
 
-    return tokenizer.decode(saida[0], skip_special_tokens=True).strip()
+    resposta = tokenizer.decode(saida[0], skip_special_tokens=True).strip()
+
+    pergunta_minuscula = pergunta.lower()
+    pergunta_pede_sugestoes = "sugest" in pergunta_minuscula or "turismo" in pergunta_minuscula
+
+    if pergunta_pede_sugestoes:
+        for trecho in trechos_encontrados:
+            if "sugestoes de turismo" in trecho["texto"].lower():
+                return trecho["texto"]
+
+    if len(resposta.split()) < 8:
+        sugestoes = [trecho["texto"].split(".")[0] for trecho in trechos_encontrados]
+        resposta = "Algumas sugestoes sao:\n"
+        resposta += "\n".join([f"- {sugestao}." for sugestao in sugestoes])
+
+    return resposta
 
 
 def mostrar_fontes(trechos_encontrados):
